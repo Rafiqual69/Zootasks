@@ -823,3 +823,199 @@ The Railway project has one production environment. Redis and PostgreSQL service
 ### Run boundary — 2026-11-28
 
 This refresh updates only this Markdown document on the existing non-default PR #56 branch. It does not change application code, credentials, permissions, financial records, wallet/payout/reward-budget behavior or migrations. GitHub's normal PR workflows may run automatically after the documentation commit; none are manually dispatched or rerun. PR #56 remains Draft and unmerged. No production migration, deployment or live financial-data access was performed.
+
+
+---
+
+## Research board refresh — 2026-11-29
+
+This refresh records public repository metadata, current source checks, and product/security implications. It contains no secrets, credentials, personal records, customer records, financial records, private logs, or deployment artifacts. CI results below are metadata only; no CI logs were opened.
+
+### 1. Current repository and deployment snapshot
+
+- Repository: Rafiqual69/Zootasks
+- Default branch: main
+- Current main head: aa548d148d36df0c8ed2af3d58d8e1f0d8e38512
+- GitHub branch metadata reports main as unprotected. The repository rulesets endpoint returned an empty list.
+- The exact main SHA has 11 associated workflow runs. Only one is a push event on branch main: ZooTasks Security Gate failed, run 37483388868. The other 10 are push events on PR branch names that happen to point at the same SHA; they are not main-branch Security Review or PostgreSQL release checks. No full Security Review or PostgreSQL Financial Verification run is recorded for the main branch event.
+- Railway production contains only Redis and Postgres service definitions. Both service definitions and their 500 MB volumes are present, but the production environment status reports both services offline. Neither has a latest deployment or public domain; all five listed deployments are removed. No web, worker, or bot service is present.
+- The current Procfile has a release command that runs manage.py migrate. A future Railway release could therefore execute production migrations automatically. Do not deploy until migration approval and a separate production release gate are in place.
+- The current Procfile and Dockerfile start Gunicorn WSGI. They do not start Daphne. The current requirements file does not list python-dotenv or python-telegram-bot, while run_bot.py imports dotenv and telegram. This is a fresh-install bot dependency gap, not a tested runtime failure. Do not activate the bot until its dependency and service design are reviewed.
+
+Main-branch code findings:
+
+1. Task and promotion models count completed_workers at claim time. Main has no reserved_workers field on either model. Task rejection changes claim status but does not release the task's completed_workers count or reopen capacity.
+2. Main Promotion approval does not lock the Promotion row and does not check cumulative payouts against Promotion.budget. It credits WorkerProfile.balance and creates a WalletTransaction in the same transaction, but the promotion budget is not enforced.
+3. Main TaskClaim.task and TaskClaim.worker use CASCADE. WalletTransaction claim references use SET_NULL, but WalletTransaction.user uses CASCADE. Hard deletion of an account could therefore remove financial history in some cases. Prefer a reviewed retention/anonymization process over hard deletion.
+4. Main migration 0005_alter_taskclaim_task.py depends on migration 0004_alter_taskclaim_task_alter_taskclaim_worker.py, which is absent from the main tree.
+5. WorkerProfile balance fields are cached alongside WalletTransaction rows. The Owner panel must reconcile both and must not present cached balances as an independent source of truth.
+
+PR #53's promotion branch improves the main-path findings by adding reserved_workers, row locks, and an approval-time budget check. Its approval flow still checks budget only when approving; it does not reserve the reward budget when a worker claims a slot. A task can therefore reserve more potential reward than the campaign budget can cover. The required invariant is:
+
+approved payouts + reserved payouts <= verified funded budget
+
+The capacity invariant is:
+
+approved slots + reserved slots <= max workers
+
+Approval must convert a reservation into an approved payout exactly once. Rejection, expiry, and cancellation must release the matching reservation exactly once. A duplicate approval must not credit twice. These are design requirements, not claims that the current branch already satisfies them.
+
+### 2. Open issue status
+
+| Issue | State | Current review focus |
+|---|---|---|
+| [#43](https://github.com/Rafiqual69/Zootasks/issues/43) | Open | Promotion reward must be bounded by budget; reserve funding before claims |
+| [#45](https://github.com/Rafiqual69/Zootasks/issues/45) | Open | Promotion reservation/completion reconciliation, approval lock, rejection release, replay and last-slot tests |
+| [#46](https://github.com/Rafiqual69/Zootasks/issues/46) | Open | AI authority boundary, exact-action approvals, least privilege and fail-closed policy |
+| [#48](https://github.com/Rafiqual69/Zootasks/issues/48) | Open | Single primary Owner device, passkey verification, server-side authorization and dual control |
+| [#54](https://github.com/Rafiqual69/Zootasks/issues/54) | Open | Evidence-led public/member UX, fee transparency and trust signals |
+
+### 3. Important open PRs — exact-head workflow metadata
+
+All PRs below remain open and unmerged. They are Draft except #47, which is open and not Draft. Workflow names are abbreviated as SG = ZooTasks Security Gate, SR = Security Review (Protected Branches), PG = ZooTasks PostgreSQL Financial Verification. Run links point to metadata pages; logs were not read.
+
+| PR | Exact head SHA | Base branch (base SHA) | State | Exact-head PR checks |
+|---|---|---|---|---|
+| [#41](https://github.com/Rafiqual69/Zootasks/pull/41) | 841b65cbb6ef51b563537d49f809e58830e70104 | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39055731591), [SR fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39055731615), [PG pass](https://github.com/Rafiqual69/Zootasks/actions/runs/39055731605) |
+| [#47](https://github.com/Rafiqual69/Zootasks/pull/47) | fdc4e0ee88199c910193da8c7cfccc1bbad174f6 | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, not Draft, unmerged | [SG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/37926180609), [SR fail](https://github.com/Rafiqual69/Zootasks/actions/runs/37926180563), [PG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/37926180491) |
+| [#50](https://github.com/Rafiqual69/Zootasks/pull/50) | ca7d8efc0e0d2bde636d2d394ac23968cd8a668f | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39054846528), [SR fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39054846527), [PG pass](https://github.com/Rafiqual69/Zootasks/actions/runs/39054846538) |
+| [#52](https://github.com/Rafiqual69/Zootasks/pull/52) | b14aece21769fc7c3782e9326b3a0fc5213730b4 | fix/restore-task-claim-migration-20261009 (dd5c3b9d25af27306069651682348bb98388b238) | Open, Draft, unmerged | [SG pass](https://github.com/Rafiqual69/Zootasks/actions/runs/39065416499), [SR pass](https://github.com/Rafiqual69/Zootasks/actions/runs/39065416663), [PG pass](https://github.com/Rafiqual69/Zootasks/actions/runs/39065416559) |
+| [#53](https://github.com/Rafiqual69/Zootasks/pull/53) | 4d5b5e58495263064c71dea40911bc4b8403732c | security/full-integrated-security-board-20261007 (841b65cbb6ef51b563537d49f809e58830e70104) | Open, Draft, unmerged | [Promotion PG regression pass](https://github.com/Rafiqual69/Zootasks/actions/runs/39146133710); [SR push pass](https://github.com/Rafiqual69/Zootasks/actions/runs/39146130309); [Promotion PG push pass](https://github.com/Rafiqual69/Zootasks/actions/runs/39146130271). Full SG and full PG are missing. |
+| [#55](https://github.com/Rafiqual69/Zootasks/pull/55) | a33432cb40ced36ad152a7a31e917c80953b70ce | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39147130401), [SR fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39147130469), [PG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39147130476) |
+| [#56](https://github.com/Rafiqual69/Zootasks/pull/56) | 6b872a904bbf98477523de65852bb9c8f36fffa9 | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/46098749904), [SR fail](https://github.com/Rafiqual69/Zootasks/actions/runs/46098749987), [PG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/46098749995) |
+| [#57](https://github.com/Rafiqual69/Zootasks/pull/57) | 3a5c3f0cc0425fb06666ab075fef69da1f6ee96e | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39148226265), [SR fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39148226226), [PG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39148226231) |
+| [#58](https://github.com/Rafiqual69/Zootasks/pull/58) | 9e59254ab974adf3cac51767af622803f0bf7962 | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39148763252), [SR fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39148763340), [PG pass](https://github.com/Rafiqual69/Zootasks/actions/runs/39148763192) |
+| [#59](https://github.com/Rafiqual69/Zootasks/pull/59) | 5cd52d28b348f14130659eb307524b1d92edb5a1 | security/full-integrated-security-board-20261007 (841b65cbb6ef51b563537d49f809e58830e70104) | Open, Draft, unmerged | Only [SR push fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39377109465) is recorded; SG and PG are missing. |
+| [#60](https://github.com/Rafiqual69/Zootasks/pull/60) | eb037843818094e3ff6ae884bdd8a66fcc7da258 | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39475864628), [SR fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39475864652), [PG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/39475864719) |
+| [#62](https://github.com/Rafiqual69/Zootasks/pull/62) | be7de84d525b4c44012f6102c9d4968a9a42aaec | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG pass](https://github.com/Rafiqual69/Zootasks/actions/runs/39477083819), [SR pass](https://github.com/Rafiqual69/Zootasks/actions/runs/39477083798), [PG pass](https://github.com/Rafiqual69/Zootasks/actions/runs/39477083843) |
+| [#66](https://github.com/Rafiqual69/Zootasks/pull/66) | e7e4b3eacd39aa0b6146354ac2545c491fa25934 | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG pass](https://github.com/Rafiqual69/Zootasks/actions/runs/40011292003), [SR pass](https://github.com/Rafiqual69/Zootasks/actions/runs/40011291937), [PG pass](https://github.com/Rafiqual69/Zootasks/actions/runs/40011291839) |
+| [#69](https://github.com/Rafiqual69/Zootasks/pull/69) | df6311bd81388eafc29da45de1cbabf68b8ebc83 | security/ci-ephemeral-secret-20261022 (e7e4b3eacd39aa0b6146354ac2545c491fa25934) | Open, Draft, unmerged | [SG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/40171986340), [SR fail](https://github.com/Rafiqual69/Zootasks/actions/runs/40171986327), [PG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/40171986317) |
+| [#71](https://github.com/Rafiqual69/Zootasks/pull/71) | 4a09b2aa032e7c33eaa336be2dc5cc9fdeb93994 | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/40271645126), [SR fail](https://github.com/Rafiqual69/Zootasks/actions/runs/40271645136), [PG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/40271645139) |
+| [#73](https://github.com/Rafiqual69/Zootasks/pull/73) | d57616188ffac3abf2e82b1d4acccb4faffb9a62 | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/40271860129), [SR fail](https://github.com/Rafiqual69/Zootasks/actions/runs/40271860145), [PG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/40271860188) |
+| [#74](https://github.com/Rafiqual69/Zootasks/pull/74) | 655d4476bb24161cd0724232271734140323c91d | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG fail](https://github.com/Rafiqual69/Zootasks/actions/runs/40273069246), [SR fail](https://github.com/Rafiqual69/Zootasks/actions/runs/40273069281), [PG pass](https://github.com/Rafiqual69/Zootasks/actions/runs/40273069238) |
+| [#75](https://github.com/Rafiqual69/Zootasks/pull/75) | c935b5cd06167890aa8849c4cc378ca06ad64747 | main (aa548d148d36df0c8ed2af3d58d8e1f0d8e38512) | Open, Draft, unmerged | [SG pass](https://github.com/Rafiqual69/Zootasks/actions/runs/41617278377), [SR pass](https://github.com/Rafiqual69/Zootasks/actions/runs/41617278184), [PG pass](https://github.com/Rafiqual69/Zootasks/actions/runs/41617278403) |
+| [#77](https://github.com/Rafiqual69/Zootasks/pull/77) | 96d10046e0eaeb8a6b7895695b51f7841badcce9 | security/multi-provider-review-base-20261108 (550a8aede970812e3dc2ae8f1e9076f70f95a0ef) | Open, Draft, unmerged | [SG push pass](https://github.com/Rafiqual69/Zootasks/actions/runs/42505990731), [SR PR pass](https://github.com/Rafiqual69/Zootasks/actions/runs/42505995213), [PG PR pass](https://github.com/Rafiqual69/Zootasks/actions/runs/42505995188) |
+
+Stacking and overlap findings:
+
+- #52 is not main-based. Its base branch is 216 commits ahead and 1 behind main; the PR head is 16 commits ahead of that branch.
+- #53 and #59 are based on #41's security branch. #41 itself has failed SG and SR. Their specialized promotion regression runs do not replace the missing full release gates.
+- #69 targets #66's branch, but the compare result is diverged: #69 is 3 commits ahead and 27 behind its base, with main as the merge base. It is not a clean stack on #66.
+- #77 is stacked on #75. Its base branch currently points to 9952c85fdbe9b397fbd3b805cb4b53bff5f43081, two commits beyond #75's head. #77 is 63 commits ahead and 2 behind that current base. Rebase/stack reconciliation and exact-head reruns are required.
+- #50, #58, #62, and #74 contain duplicate versions of the missing task-claim migration. #58, #62, and #74 have the same 0004 migration content. #62 is the only one of these with all three exact-head PR gates passing.
+- #75 takes a different migration route by rewriting 0005 to depend on 0003 and protecting only the TaskClaim.task relation. It does not provide the same worker-FK protection as the 0004 migration candidates.
+- #62 removes Daphne and Twisted from requirements. #75 reintroduces Daphne and Twisted at pinned versions while also updating Pillow. Current Procfile and Dockerfile use Gunicorn WSGI; confirm every import and deployment target before choosing a dependency strategy.
+- #55, #71, and #73 all touch homepage/community UX and should be reconciled instead of merged as independent homepage implementations.
+- #56 is the existing research document PR. #57 is the separate read-only Owner dashboard UI PR. Keep the spec and UI work linked, but do not treat the dashboard as a verified financial ledger.
+- #77 is a multi-provider login change. It does not, by itself, satisfy the single-primary-Owner-device controls in issue #48.
+
+### 4. Fresh official-source benchmark register
+
+Checked on 2026-11-29. “Evidence” means the observable feature is stated on the linked official page. “Hypothesis” means the ZooTasks application is a proposed design choice, not a claim that the platform already uses it. Fee rates and payout rules are market examples only; do not copy them into Bangladesh pricing without local cost and legal review.
+
+| Platform or standard | Official source | Observable feature | ZooTasks implication | Classification |
+|---|---|---|---|---|
+| Upwork | [Freelancer Service Fee](https://support.upwork.com/hc/en-us/articles/211062538-Learn-about-the-Freelancer-Service-Fee) | 0–15% per contract; the exact fee is shown before a proposal or offer and fixed once the contract begins. | Show the exact fee and net amount before a worker accepts. | Evidence |
+| Fiverr | [Earnings page](https://help.fiverr.com/hc/en-us/articles/9234443621137-Your-earnings-page) and [freelancer workflow](https://help.fiverr.com/hc/en-us/articles/34069565843985-How-Fiverr-works-for-freelancers) | 80% of cleared order value; earnings page separates available balance, future payments, activity and financial documents; standard clearing is 14 days. | Separate gross reward, fee, pending, cleared and withdrawable balances. | Evidence |
+| Freelancer.com | [Fees and Charges](https://www.freelancer.com/feesandcharges) | Freelancer project fee is 10% or USD 5 minimum; employer project fee is 3%; milestone and contest funding is required before work or award. | Show buyer and worker fees separately; require verifiable funding before task activation. | Evidence |
+| PeoplePerHour | [Freelancer commission fees](https://support.peopleperhour.com/hc/en-us/articles/205218337-Freelancer-commission-fees) | Official article dated 2021 describes 20%, 7.5% and 3.5% lifetime-buyer tiers. | Relationship-based pricing needs an exact per-task fee preview. Do not treat this 2021 article as current pricing. | Historical evidence; current rate unverified |
+| Toptal | [Why 3%](https://www.toptal.com/top-3-percent) | Multi-stage language, skill, live screening and test projects; typical process 3–8 weeks; fewer than 3% accepted. | Use skill tiers and human review for specialist tasks; do not impose the same screening cost on every microtask. | Evidence; application is a hypothesis |
+| Workana | [Commission calculation](https://help.workana.com/hc/en-us/articles/360041235874-How-is-the-commission-calculated-at-Workana) | Updated 2026-09-17; client service cost 4.5%; freelancer commission tiers 20%, 10% and 5% based on the paid relationship. | Model buyer and worker charges separately and show the relationship tier before acceptance. | Evidence |
+| Contra | [Fees overview](https://help.contra.com/en/articles/9322934-fees-overview) | Updated 2026-08-06; processing cost varies by payment method and is distinguished from Contra's own platform fee. | Separate platform fee, processor fee, FX cost and tax. | Evidence |
+| Guru | [SafePay](https://www.guru.com/safepay/) | Employer funds a shared SafePay balance before work; funds can be released after review; disputes can enter arbitration. | Display a funded-task state and hold/release state separately from worker earnings. | Evidence |
+| Airtasker | [Tasker service fee](https://support.airtasker.com/hc/en-gb/articles/200294499-What-is-the-service-fee) and [Tasker tiers](https://support.airtasker.com/hc/en-au/articles/900003895046-What-are-Tasker-tiers) | Service fee is shown before an offer; published tier ranges vary by country and are updated over time. The cited general page was updated 2025-01-15; Australia tiers were updated 2026-06-28. | Show each worker's actual region-specific fee and take-home amount; never use a global rate table. | Evidence; country-specific |
+| Taskrabbit | [Trust and Support fee](https://support.taskrabbit.com/hc/en-gb/articles/46260504648731-What-s-the-Taskrabbit-trust-support-fee) | Client invoice shows a separate Trust & Support fee; it does not reduce Tasker pay; expenses and tips go to the Tasker. | Keep buyer-side fees separate from worker-side net earnings. | Evidence |
+| Clickworker | [Payment methods](https://support-workplace.clickworker.com/support/solutions/articles/80000672350-what-payment-methods-are-available-) | Updated 2026-03-12; weekly bill runs and method-specific minimum thresholds and bank-transfer times. Availability depends on country and account. | Publish local payout methods, thresholds and realistic settlement windows. | Evidence |
+| Prolific | [Underpaying studies](https://participant-help.prolific.com/en/articles/445043-underpaying-studies) | Updated 2026-07-28; minimum rate £6/USD 8 per hour, recommended £9/USD 12; effective rate uses median actual completion time. | Measure actual active time and show median net earnings per hour, not only estimated duration. | Evidence |
+| Toloka | [Data quality system](https://toloka.ai/blog/data-annotation-company-toloka/) | Describes sampling, staged human validation, redundancy, consensus, automated checks and peer review. | Combine automated checks, independent review and sampled quality audits; do not rely on one score. | Evidence from vendor description |
+| UserTesting | [Where's my payment?](https://support.usertesting.com/hc/en-us/articles/4405125498003-Where-s-my-payment) | Usually pays 14 days after a test; test history exposes amount, scheduled payment date and upload time. | Show per-task payout status and expected date. | Evidence |
+| Microworkers | [FAQ](https://www.microworkers.com/faq.php) and [worker guidelines](https://www.microworkers.com/faq-guidelines.php) | KYC is required to activate withdrawals; methods and thresholds vary by country; task and withdrawal histories are exposed to the worker. | Explain country eligibility, KYC timing, fees and withdrawal status before workers accumulate a large balance. | Evidence; FAQ rate details require current country verification |
+| Linear | [Audit log](https://linear.app/docs/audit-log) | Enterprise audit log covers 90 days, is restricted to workspace owners and can be queried or streamed. | Use a restricted, searchable, tamper-evident Owner audit with export and retention policy. | Evidence |
+| Supabase | [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security) and [Auth audit logs](https://supabase.com/docs/guides/auth/audit-logs) | Grants and RLS policies both matter; policies need allow/deny tests; service-role keys bypass RLS; authentication events can be logged. | Test row-level access per role and operation; keep privileged credentials server-side; audit authentication events. | Evidence |
+| Vercel | [Production deployment protection](https://vercel.com/changelog/protect-production-deployments-for-free-on-every-plan) | On 2026-09-09 Vercel announced authentication protection for all deployments, including production, on every plan. | Protect preview and administrative deployments; public/member production access remains separately deliberate. | Evidence |
+| Cloudflare | [Enforce MFA](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/mfa-requirements/) | Updated 2026-11-17; supports independent MFA, FIDO2/PIV for infrastructure apps and a require-every-login option. | Require step-up for sensitive Owner actions and short-lived MFA sessions. | Evidence |
+| GitHub | [Available ruleset rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) | Required status checks, strict up-to-date checks, reviews, code scanning, deployment requirements and bypass controls are available. | Protect main with required SG, SR and PG checks, strict base sync and narrowly controlled bypass. | Evidence |
+| NIST AI RMF | [AI RMF](https://www.nist.gov/itl/ai-risk-management-framework) and [Playbook](https://airc.nist.gov/airmf-resources/playbook/) | AI RMF 1.0 is voluntary and under revision; the Playbook organizes actions under Govern, Map, Measure and Manage. | Maintain a risk register, accountable owners, measurement plan and review cycle. | Evidence |
+| OWASP Agent Control Standard | [ACS](https://genai.owasp.org/resource/agent-control-standard-acs/) | Published 2026-09-01; calls for inspectable, traceable and instrumentable agents with middleware hooks and runtime policy enforcement. | Enforce agent permissions outside the model; deny when policy enforcement is unavailable. | Evidence |
+| OWASP AISVS | [AISVS 1.0](https://owasp.github.io/www-project-artificial-intelligence-security-verification-standard-aisvs-docs/) | Released 2026-06; 191 testable requirements across 12 chapters and three verification levels; Level 2 is the stated production target for customer-facing systems processing personal data. | Turn relevant AI controls into testable acceptance criteria and CI checks. | Evidence |
+
+Discontinued-platform lesson only: [Amazon Mechanical Turk closure FAQs](https://www.mturk.com/help) state that MTurk permanently closed on 2026-09-30. Its FAQ describes worker payment-preference follow-up through 2026-11-30, requester refunds through 2026-11-30, a 30-day HIT approval window, and transaction-history access through 2027-01-28. Do not list MTurk as an active benchmark. ZooTasks should define shutdown procedures for pending task review, refunds, worker payouts, and historical transaction access before operating at scale.
+
+### 5. Bangladesh legal and standards review
+
+This is a product-design checklist, not legal advice. Obtain Bangladesh counsel before enabling stored balances, escrow-like funding, payment services, or international worker payouts.
+
+- Payment and Settlement Systems Act, 2024: sections 4 and 5 address authorization/licensing for payment systems and services; section 12 requires covered payment operators, participants and providers to retain transaction information for 12 years; section 14 requires advance fee disclosure; section 15(2) restricts operating a platform from which public investment, lending, money storage or financial transactions arise without Bangladesh Bank approval. Whether ZooTasks' wallet, task funding and payout model falls within these provisions requires counsel and, if needed, Bangladesh Bank interpretation. Official sources: [section 4](https://bdlaws.minlaw.gov.bd/act-1496/section-54104.html), [section 12](https://bdlaws.minlaw.gov.bd/act-1496/section-54112.html), [section 14](https://bdlaws.minlaw.gov.bd/act-1496/section-54114.html), [section 15](https://bdlaws.minlaw.gov.bd/act-1496/section-54115.html).
+- Personal Data Protection Act, 2026 (Act No. 63): the Act is deemed effective from 2025-11-06 except sections 23 and 31–35, which take effect on a date set by Government Gazette after the stated 18-month period. Sections 16–20 cover purpose limitation, security, retention, records and breach notification. The security section expressly lists pseudonymization, encryption, resilience, recovery, risk assessment and regular testing. Official sources: [Act and commencement](https://bdlaws.minlaw.gov.bd/act-print-1692.html), [section 16](https://bdlaws.minlaw.gov.bd/act-1692/section-57282.html), [section 17](https://bdlaws.minlaw.gov.bd/act-1692/section-57283.html), [section 18](https://bdlaws.minlaw.gov.bd/act-1692/section-57284.html), [section 19](https://bdlaws.minlaw.gov.bd/act-1692/section-57285.html), [section 20](https://bdlaws.minlaw.gov.bd/act-1692/section-57286.html).
+- Cyber Protection Act, 2026 (Act No. 81): the official Act includes AI agents and tools within its cyber-security definition and addresses unauthorized access and cyber fraud. Testing must remain explicitly authorized and scoped. [Official Act](https://bdlaws.minlaw.gov.bd/act-print-1710.html).
+- Consumer Rights Protection Act, 2009: review false or misleading advertising, promised service delivery, complaint handling and applicable price-display obligations. Applicability to each ZooTasks role and transaction needs counsel. [Official Act](https://bdlaws.minlaw.gov.bd/act-print-1014.html).
+- Finance Act, 2026 is listed by NBR. Have a tax adviser assess VAT, income tax, withholding and reporting for platform fees and worker payments. [NBR Finance Acts](https://nbr.gov.bd/regulations/acts/finance-acts/eng/contents/1_about.jpg).
+- Bangladesh Labour Act, 2006, as amended: worker classification and any employment obligations need legal review based on the actual operating model; do not assume a platform label decides legal status.
+- International design references: NIST AI RMF 1.0, OWASP ACS, OWASP AISVS 1.0, OWASP ASVS, WCAG 2.2 AA, and ISO/IEC 27001/27002. Apply foreign privacy rules only where the relevant users, processing or market bring ZooTasks within their scope.
+
+### 6. Owner panel and public/member product requirements
+
+Public task card:
+
+- Gross reward, every platform fee, payment-provider fee, tax/withholding where applicable, estimated net reward and currency.
+- Estimated active minutes and an estimated net hourly rate, clearly labeled as an estimate.
+- Funding state backed by a verified funding record; never show “funded” based only on a campaign status flag.
+- Remaining reserved capacity, proof requirements, review window, cancellation rules and payout eligibility.
+- No personal bank details, raw proof, internal risk score or private worker identity.
+
+Member dashboard:
+
+- Separate claimed, submitted, under-review, approved, withdrawable and paid amounts.
+- Per-task gross, fee, net, actual time, approval timestamp and payout status.
+- Clear rejection reason, evidence policy and appeal route.
+- Payout threshold, country eligibility, processing fee and expected settlement window before a worker earns a large balance.
+
+Owner panel, read-only by default:
+
+1. Financial reconciliation: funded amounts, reserved rewards, approved unpaid rewards, paid rewards, refunds, processor fees, taxes, chargebacks, support, hosting and AI costs.
+2. Worker fairness: median and P95 net earnings per active hour, time to first approved earning, time to first payout, review delay and rejection/appeal outcomes.
+3. Task quality: valid completion rate, review backlog, rejection reasons, appeal reversal rate and dispute age.
+4. Fraud: confirmed loss, chargebacks, duplicate submissions, false-positive rate and appeal reversals. Use aggregate views and suppress small cohorts.
+5. Governance: role grants, step-up coverage, dual-approval coverage, audit completeness, policy version, deployment state and unresolved release gates.
+6. AI operations: tool allowlist, denied calls, Guardian decisions, policy version, human overrides, cost caps and failed-closed tests.
+
+Governance and security:
+
+- Separate Owner, Finance, Support, Security and Auditor roles. Owner access to financial data should default to read-only.
+- Use passkeys/WebAuthn with server-side verification. Device identity is not blanket authority.
+- Require step-up authentication for sensitive actions. High-risk budget, payout, refund, privilege, deployment, migration and destructive actions require an independent second approver.
+- Bind approval to the exact action, target, parameters, expiry and single-use nonce. Reject changed parameters and replay.
+- Keep an append-only, tamper-evident audit with actor, role, action, target, parameter hash, policy version, approval chain, timestamp and correlation ID. Redact secrets and personal data; do not store raw request bodies.
+- AI may propose and read within a narrow scope. It must not directly approve its own actions or write wallet, payout, reward-budget or privileged-access records. Use a runtime Guardian outside the model context; deny on timeout, missing policy, invalid signature or uncertain authorization.
+- Use privacy-by-default, short retention for unnecessary proof data, encryption, pseudonymization, secure deletion workflows and access logging.
+- Build mobile-first, keyboard-accessible, low-bandwidth flows. Measure page transfer size, task submission recovery, failed uploads and abandonment on constrained connections. Target WCAG 2.2 AA.
+
+Unit economics:
+
+The 15% platform-fee pool remains a proposal only: 10% Owner allocation and 5% development/AI/operating allocation. It is not net profit and is not evidence of profitability. Model actual payment processing, FX, refunds, chargebacks, taxes, support, fraud, hosting, AI, compliance and payout costs before choosing a rate or allocation. Show the full fee calculation to both sides before confirmation.
+
+### 7. Ranked measurable product work
+
+| Priority | Product work | Acceptance measure |
+|---|---|---|
+| P0 | Funded reward and capacity reservation | Zero oversubscribed slots; zero approvals above verified funded budget; zero duplicate credits in replay and concurrency tests |
+| P0 | Main release protection | SG, SR and PG required on exact PR head; strict base sync; independent review; no merge when a required check is missing or failed |
+| P1 | Worker net-earnings disclosure | Every active task shows gross, fees, net, estimated minutes and payout rules before claim |
+| P1 | Funding proof | Every active funded task maps to a verified funding record; reserved plus approved unpaid rewards never exceed available funding |
+| P1 | Read-only Owner reconciliation | Zero unexplained variance between ledger-derived totals and dashboard totals; no PII or raw proof in analytics |
+| P2 | Task quality and dispute reporting | Every rejection has a reason and appeal path; report review P50/P95, appeal reversal and dispute age |
+| P2 | Passkeys and dual control | Every high-risk action requires step-up and an independent approver; replay and changed-parameter tests fail closed |
+| P3 | AI Guardian | Zero unauthorized writes in adversarial tests; Guardian outage or policy uncertainty denies the action |
+| P3 | Low-bandwidth accessibility | Measure initial transfer, upload retries, recovery success and completion abandonment; set performance budgets after a baseline |
+
+### 8. Phased implementation order
+
+1. Reconcile the migration graph and choose one migration lineage. Rehearse fresh and legacy databases; preserve TaskClaim, WalletTransaction and WithdrawalRequest history. Do not run production migrations.
+2. Specify and test task/promotion reservation, reward-budget and idempotency invariants. Keep all financial writes out of this research PR.
+3. Protect main with required exact-head release checks and independent review. Do not change privileged repository settings without explicit authorization.
+4. Build a read-only Owner panel from ledger-derived data and explicit reconciliation checks.
+5. Add member net-earnings, time-to-earn, review and payout visibility.
+6. Add task-quality, dispute, fraud and accessibility metrics.
+7. Implement passkeys, step-up, dual control, append-only audit and AI Guardian only after the policy and negative tests are approved.
+
+No production deployment, migration, workflow dispatch, wallet/payout/reward-budget edit or privileged-access change was made in this refresh.
