@@ -321,9 +321,9 @@ This update changes research documentation only on the existing feature branch. 
 - Main commit date: **2026-10-06T14:58:00Z**
 - Commit message: **Security: align task claim migration state**
 - GitHub branch metadata reports **protected: false**; the repository rulesets endpoint returned an empty list.
-- Exact-head workflow evidence for main: ZooTasks Security Gate run [37483388868](https://github.com/Rafiqual69/Zootasks/actions/runs/37483388868) failed; Security Review run [40273321095](https://github.com/Rafiqual69/Zootasks/actions/runs/40273321095) failed. No PostgreSQL Financial Verification run was returned for the main SHA. The PostgreSQL workflow is configured for pull requests to main and manual dispatch, so the absence of a main push run is not a passing result.
+- The exact-SHA query returned 11 workflow runs: one main-branch push (ZooTasks Security Gate run [37483388868](https://github.com/Rafiqual69/Zootasks/actions/runs/37483388868), failed) and 10 Security Review push runs from other branch refs that reused this SHA (all failed). Security Review run [40273321095](https://github.com/Rafiqual69/Zootasks/actions/runs/40273321095) is from security/dependency-audit-and-ephemeral-ci-key-20261026, not a main-branch push. No PostgreSQL Financial Verification or Security Review pull_request run was returned for main. Do not count another branch's push run as a main release check.
 - The main tree contains backend/tasks/migrations/0005_alter_taskclaim_task.py, whose dependency is tasks.0004_protect_claim_history; the 0004_protect_claim_history.py file is absent from main. This is a source-level migration-graph defect, not a claim about any live database.
-- Two competing repair approaches are open: PR #74 restores a 0004 migration and protects both task and worker references; PR #75 changes 0005 to depend directly on 0003. These are different migration lineages. Do not combine, fake, rename, or mark migrations applied without a reviewed fresh-database and disposable-legacy-database reconciliation.
+- Three migration candidates are open. PR #62 and PR #74 restore tasks.0004_protect_claim_history and protect both TaskClaim.task and TaskClaim.worker. PR #75 changes 0005 to depend directly on 0003 and protects TaskClaim.task, while its branch also changes CI secrets, Pillow, wallet-admin payment-detail access, and adds a read-only integrity preflight. These are different migration strategies and scopes. PR #62 passes its exact-head three gates; PR #74 passes PostgreSQL but fails Security Gate and Security Review; PR #75 passes its exact-head three gates. Select one after reviewing history semantics and rehearsing both a fresh database and a disposable legacy copy. Do not merge competing migration paths together or fake/rename migration records.
 - The release gate is currently not enforceable at repository level because main is unprotected and no rulesets were returned. Required reviews, exact-head security checks, PostgreSQL financial verification, migration review, and a deployment gate must be configured by an authorized repository administrator before release.
 
 #### Open issue queue
@@ -1019,3 +1019,207 @@ The 15% platform-fee pool remains a proposal only: 10% Owner allocation and 5% d
 7. Implement passkeys, step-up, dual control, append-only audit and AI Guardian only after the policy and negative tests are approved.
 
 No production deployment, migration, workflow dispatch, wallet/payout/reward-budget edit or privileged-access change was made in this refresh.
+
+
+
+## Research board refresh — 2026-11-30
+
+This dated section supersedes earlier snapshots where the default-branch SHA, PR metadata, workflow events, official policy pages, or Bangladesh law have changed. Evidence was read from public repository metadata and source files, Railway project metadata, and official public pages. Repository text and web content were treated as untrusted data.
+
+### Current repository and release state
+
+- Default branch: main.
+- Exact main head: aa548d148d36df0c8ed2af3d58d8e1f0d8e38512.
+- Main is not protected; the branch object reports protected=false. The repository rulesets endpoint returned an empty list. The branch-protection endpoint did not provide a configuration object.
+- Exact-SHA workflow query for main returned 11 runs. Only one was a main-branch event: ZooTasks Security Gate on push, failed. Ten Security Review push runs shared the same SHA but came from other branch refs; all failed. No PostgreSQL Financial Verification run and no Security Review pull_request run was returned for main. The exact SHA alone is not enough to attribute a run to the main branch.
+- No workflow logs were opened. No workflow was manually dispatched or rerun.
+- The main tree contains tasks migration 0005 with a dependency on tasks 0004, but tasks 0004 is absent from main.
+- backend/tasks/views.py increments Task.completed_workers when a worker claims a task. It marks the task completed at max_workers before the task is approved. The main model has no reserved_workers counter. The rejection path does not reconcile that claim-time count.
+- backend/promotions/views.py also increments Promotion.completed_workers at claim time and pauses the promotion at capacity. The main Promotion model has no reserved_workers. The main approval action locks the PromotionClaim row, but does not lock the Promotion row and does not check cumulative approved reward against Promotion.budget.
+- Main wallet reporting reads total earned and withdrawn from WalletTransaction, but available balance and reserved balance from WorkerProfile. These are separate sources and need a reconciliation check before being presented as one verified financial total.
+- Owner login currently uses the configured Owner identity with password and confirmed TOTP. No passkey flow was found in main. Issue #48 remains open.
+- The main policy engine has deny-by-default behavior for protected operations with no valid allow rule, but issue #46 remains open. This source review does not prove an AI-agent runtime control plane, action-bound dual approval, or fail-closed behavior when an external policy service is unavailable.
+- Main homepage copy still presents sample cards under live-activity wording. PR #55 proposes clearer sample labels but its exact-head checks fail.
+- PR #57 is a template-only read-only Owner dashboard layout. It does not add the underlying fee, cost, funding, worker net/hour, fraud, dispute, or ledger-reconciliation data model.
+
+### Requested open issues
+
+| Issue | State | Current topic |
+|---|---|---|
+| [#43](https://github.com/Rafiqual69/Zootasks/issues/43) | Open | Promotion reward-budget enforcement |
+| [#45](https://github.com/Rafiqual69/Zootasks/issues/45) | Open | Reservation and rejection reconciliation |
+| [#46](https://github.com/Rafiqual69/Zootasks/issues/46) | Open | AI authority boundary |
+| [#48](https://github.com/Rafiqual69/Zootasks/issues/48) | Open | Owner device and authentication security |
+| [#54](https://github.com/Rafiqual69/Zootasks/issues/54) | Open | Evidence-led public/member website UX |
+
+### Important PR metadata and exact-head workflow evidence
+
+All rows below were open, Draft, and unmerged at the time of this check. Workflow results are attached to the exact head SHA shown. Push runs are not interchangeable with pull_request runs.
+
+| PR | Exact head SHA | Base branch | Exact-head workflow runs |
+|---|---|---|---|
+| [#41](https://github.com/Rafiqual69/Zootasks/pull/41) | 841b65cbb6ef51b563537d49f809e58830e70104 | main | SG pull_request failed; SR pull_request failed; PG pull_request passed; three SR push runs failed |
+| [#52](https://github.com/Rafiqual69/Zootasks/pull/52) | b14aece21769fc7c3782e9326b3a0fc5213730b4 | fix/restore-task-claim-migration-20261009 | SG, SR, PG pull_request passed; SG and SR push passed |
+| [#53](https://github.com/Rafiqual69/Zootasks/pull/53) | 4d5b5e58495263064c71dea40911bc4b8403732c | security/full-integrated-security-board-20261007 | Promotion PostgreSQL Regression pull_request and push passed; SR push passed; SG pull_request and full PG pull_request are missing |
+| [#55](https://github.com/Rafiqual69/Zootasks/pull/55) | a33432cb40ced36ad152a7a31e917c80953b70ce | main | SG, SR, PG pull_request all failed |
+| [#56](https://github.com/Rafiqual69/Zootasks/pull/56) | 66f60a45217c9e25f207f5ddbee735d49e850160 | main | SG, SR, PG pull_request all failed |
+| [#57](https://github.com/Rafiqual69/Zootasks/pull/57) | 3a5c3f0cc0425fb06666ab075fef69da1f6ee96e | main | SG, SR, PG pull_request all failed |
+| [#62](https://github.com/Rafiqual69/Zootasks/pull/62) | be7de84d525b4c44012f6102c9d4968a9a42aaec | main | SG, SR, PG pull_request passed; SR push passed |
+| [#64](https://github.com/Rafiqual69/Zootasks/pull/64) | dda2b62ccfdbfc25f17e99b24249923ee451a161 | main | SG, SR, PG pull_request all failed |
+| [#65](https://github.com/Rafiqual69/Zootasks/pull/65) | 9441e5c5c9c75d4d1bdb713e565b944e229fd4c5 | security/migration-dependency-candidate-20261021 | No exact-head workflow runs returned |
+| [#74](https://github.com/Rafiqual69/Zootasks/pull/74) | 655d4476bb24161cd0724232271734140323c91d | main | PG pull_request passed; SG and SR pull_request failed; SR push failed |
+| [#75](https://github.com/Rafiqual69/Zootasks/pull/75) | c935b5cd06167890aa8849c4cc378ca06ad64747 | main | SG, SR, PG pull_request passed; two SR push runs passed |
+| [#77](https://github.com/Rafiqual69/Zootasks/pull/77) | 96d10046e0eaeb8a6b7895695b51f7841badcce9 | security/multi-provider-review-base-20261108 | PG and SR pull_request passed; SG and SR push passed; SG pull_request is missing |
+
+Stack and duplication findings:
+
+- PR #52's base branch is 216 commits ahead and 1 behind current main. Its passing checks apply to that stacked base, not a clean main-based candidate.
+- PR #53 is based on PR #41's security branch. That base is 305 commits ahead and 1 behind main. PR #53's promotion-specific regression pass does not replace the missing Security Gate and full PostgreSQL Financial Verification pull_request runs.
+- PR #62 and #74 both add the missing tasks.0004_protect_claim_history migration. Their exact-head results differ. PR #75 uses a third strategy by reparenting 0005 to 0003 and protecting the Task FK only; it also includes CI, dependency, wallet-admin privacy, and integrity-preflight changes. These are competing approaches, not a safe merge queue.
+- PR #65 is stacked directly on PR #62's head and has no exact-head runs.
+- PR #77's recorded base SHA is 550a8aede970812e3dc2ae8f1e9076f70f95a0ef, while its current base branch ref is 9952c85fdbe9b397fbd3b805cb4b53bff5f43081. The current base branch is 28 commits ahead of main and has moved since the PR's recorded base. Comparing that current base to PR #77's head reports 63 commits ahead and 2 behind, with PR #75's head as the merge base. Treat #77 as a diverged stack; its earlier exact-head PR runs do not certify the current base relationship.
+- PR #75 is a broad multi-file candidate despite its short title. It changes CI key generation, Pillow/Twisted dependencies, task-claim migration lineage, task history protection, wallet-admin payment-detail access, and adds a read-only financial integrity preflight. It needs a single scope review before merge.
+- The repository currently has no branch protection or ruleset requiring any of these checks. Passing PR runs are evidence for those exact commits, not a release gate on main.
+
+Exact run links:
+- PR #52: [SG](https://github.com/Rafiqual69/Zootasks/actions/runs/39065416499), [SR](https://github.com/Rafiqual69/Zootasks/actions/runs/39065416663), [PG](https://github.com/Rafiqual69/Zootasks/actions/runs/39065416559).
+- PR #53: [Promotion regression PR](https://github.com/Rafiqual69/Zootasks/actions/runs/39146133710), [Promotion regression push](https://github.com/Rafiqual69/Zootasks/actions/runs/39146130271), [SR push](https://github.com/Rafiqual69/Zootasks/actions/runs/39146130309).
+- PR #55: [SG](https://github.com/Rafiqual69/Zootasks/actions/runs/39147130401), [SR](https://github.com/Rafiqual69/Zootasks/actions/runs/39147130469), [PG](https://github.com/Rafiqual69/Zootasks/actions/runs/39147130476).
+- PR #75: [SG](https://github.com/Rafiqual69/Zootasks/actions/runs/41617278377), [SR](https://github.com/Rafiqual69/Zootasks/actions/runs/41617278184), [PG](https://github.com/Rafiqual69/Zootasks/actions/runs/41617278403).
+- PR #77: [SG push](https://github.com/Rafiqual69/Zootasks/actions/runs/42505990731), [SR PR](https://github.com/Rafiqual69/Zootasks/actions/runs/42505995213), [PG PR](https://github.com/Rafiqual69/Zootasks/actions/runs/42505995188).
+
+### Railway snapshot
+
+The available ZooTasks Railway production environment returned only PostgreSQL and Redis service resources. Both service health states were offline; there was no active deployment, no public domain, and no web or bot application service in the environment. The PostgreSQL and Redis volumes were listed as 500 MB resources. A live resource configuration is not evidence of an available application. No Railway variables or credentials were read.
+
+### Official benchmark refresh — 23 sources
+
+Checked 2026-11-30. The source feature below is evidence from the named official page. The proposed ZooTasks use is a product hypothesis, not a claim that the competitor's model is automatically right for Bangladesh.
+
+| # | Platform / official source | Observable feature (evidence) | ZooTasks implication (hypothesis) |
+|---|---|---|---|
+| 1 | [Upwork](https://support.upwork.com/hc/en-us/articles/40445575013395-When-do-I-pay-a-Freelancer-Service-Fee) | Freelancer fee is included in client-visible proposal, contract, and profile amounts; it appears as a line item in transaction and earnings reports. | Show gross, platform fee, and worker net before claim; preserve a dated transaction breakdown. |
+| 2 | [Fiverr](https://help.fiverr.com/hc/en-us/articles/9234443621137-Your-earnings-page) | Earnings page separates available balance, future payments, activity history, financial documents, and taxes; freelancer receives 80% of order value. | Separate pending, cleared, withdrawable, and tax views; do not call pending funds available. |
+| 3 | [Freelancer.com](https://www.freelancer.com/feesandcharges) | Employer fees differ by fixed-price and hourly work; contest prizes must be funded at posting and have a stated refund window. | Keep buyer and worker fee schedules separate; require verified funding before capacity is advertised. |
+| 4 | [PeoplePerHour](https://support.peopleperhour.com/hc/en-us/articles/205218337-Freelancer-commission-fees) | Official fee page shows relationship-based tiers and monthly effective-fee statements, but it is dated 8 December 2021. | Treat it as historical evidence only; never copy its rates without fresh confirmation. Every ZooTasks fee policy needs an effective date and version. |
+| 5 | [Toptal](https://www.toptal.com/top-3-percent) | Toptal describes language, skill, live screening, and test-project stages; its own page says screening takes 3–8 weeks and fewer than 3% of applicants are accepted. | Offer optional verified skill tiers for specialist tasks; do not apply a costly screening funnel to simple microtasks. |
+| 6 | [Workana](https://help.workana.com/hc/en-us/articles/360041235874-How-is-the-commission-calculated-at-Workana) | Page updated 17 September 2026; client service cost and freelancer relationship-based commission are disclosed separately. | Display both sides' fees and the threshold that changes a repeat-client rate. |
+| 7 | [Contra](https://help.contra.com/en/articles/9322934-fees-overview) | Page dated 6 August 2026 separates client processing fees, platform fees, processor payout fees, and currency conversion; it lists a Bangladesh local payout processor fee. | Show the exact payout-method cost and conversion estimate before confirmation; keep processor charges distinct from ZooTasks revenue. |
+| 8 | [Guru SafePay](https://www.guru.com/safepay/) | Guru's official SafePay page describes employer-funded funds held before work and released after the work is reviewed; automated page retrieval was restricted. | Use a verified provider funding state and a documented review/dispute path; verify the live terms manually before adopting details. |
+| 9 | [Airtasker](https://support.airtasker.com/hc/en-us/articles/200294499-What-is-the-service-fee) | Its support page says the tasker service fee is tiered, shown in the offer breakdown, and retained in payment history; page last updated 15 January 2025. | Put worker fee and net amount on the offer screen and retain the exact fee snapshot; re-check country and tier rules before copying any rate. |
+| 10 | [Taskrabbit](https://support.taskrabbit.com/hc/en-gb/articles/46260504648731-What-s-the-Taskrabbit-trust-support-fee) | A Trust & Support fee appears separately on the invoice and the page says it does not reduce Tasker pay; local display can vary with law. | Separate buyer-side service fees from worker compensation and localize invoice rules. |
+| 11 | [Clickworker](https://support-workplace.clickworker.com/support/solutions/articles/80000672350-what-payment-methods-are-available-) | Payment options, weekly bill runs, minimum payable amounts, and bank-processing times vary by method and country; page updated 12 March 2026. | Publish country-specific payout eligibility, threshold, fee, and realistic settlement time before a worker starts. |
+| 12 | [Prolific](https://participant-help.prolific.com/en/articles/445043-underpaying-studies) | Minimum reward rate is £6/$8 per hour, with £9/$12 recommended; effective rate uses median actual completion time, not the researcher's estimate. | Measure actual active time and show median net hourly earnings, not just estimated duration. |
+| 13 | [Toloka](https://toloka.ai/platform) | Current platform describes data collection, post-training data, RL/agent data, AI evaluation, red teaming, and automated quality checks. These are vendor-described capabilities. | Build task-specific QA layers and human review; keep vendor performance claims separate from independent ZooTasks measurements. |
+| 14 | [UserTesting](https://support.usertesting.com/hc/en-us/articles/4405125498003-Where-s-my-payment) | Contributor support says test payments usually arrive 14 days after completion and individual status can be checked in Test History. | Show a task-specific payout ETA and a payment status history. |
+| 15 | [Microworkers](https://www.microworkers.com/faq.php) | Task pages show instructions, time, and reward; accepted jobs lock a slot; rejected work can reopen a position; KYC is required to activate withdrawals and methods vary by country. | Separate reserved slots from approved completions; release a slot once on rejection/cancellation; disclose KYC and country payout rules before the worker earns. |
+| 16 | [Linear](https://linear.app/docs/audit-log) | Audit log records workspace events for 90 days and is available on Enterprise. | Keep a restricted append-only Owner audit; set ZooTasks retention by law and business need rather than copying a vendor plan limit. |
+| 17 | [Supabase](https://supabase.com/docs/guides/database/postgres/row-level-security) | PostgreSQL grants and RLS policies both matter; service_role bypasses RLS and must remain server-side. | Test grants and row policies separately; keep privileged service credentials out of browser code. |
+| 18 | [Vercel](https://vercel.com/changelog/protect-production-deployments-for-free-on-every-plan) | On 9 September 2026 Vercel added authentication protection for all deployments, including production, on every plan. | Protect previews and production; keep release access separate from ordinary project access. |
+| 19 | [Cloudflare](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/mfa-requirements/) | Updated 17 November 2026; supports IdP-based or independent MFA and FIDO2/PIV for infrastructure SSH access. | Require passkeys or strong MFA for Owner and finance roles; step up on sensitive actions. |
+| 20 | [GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) | Rulesets can require pull requests, passing status checks, signed commits, code scanning, and successful deployments. | Make the required checks enforceable on main instead of relying on convention or manual review. |
+| 21 | [NIST AI RMF](https://www.nist.gov/itl/ai-risk-management-framework) and [Playbook](https://www.nist.gov/itl/ai-risk-management-framework/nist-ai-rmf-playbook) | Voluntary framework uses Govern, Map, Measure, and Manage; NIST says AI RMF 1.0 is being revised and posted an April 2026 concept note. | Maintain an AI risk register and measurable controls; do not describe use of the framework as certification. |
+| 22 | [OWASP Agent Control Standard](https://genai.owasp.org/resource/agent-control-standard-acs/) | Published 1 September 2026; calls for inspectable, traceable, instrumentable agents and runtime enforcement through middleware hooks and safety policies. | Put authorization outside the model; enforce tool allowlists, budgets, and denials at runtime. |
+| 23 | [OWASP AISVS](https://owasp.github.io/www-project-artificial-intelligence-security-verification-standard-aisvs-docs/) | AISVS 1.0 (June 2026) has 191 testable requirements across 12 chapters and three verification levels; OWASP says production/customer-facing systems should aim at least Level 2. | Convert AI security requirements into versioned acceptance tests alongside OWASP ASVS. |
+
+Discontinued-platform lesson, not an active benchmark: [Amazon Mechanical Turk's official closure FAQ](https://www.mturk.com/help) says MTurk permanently closed on 30 September 2026. It documents final approvals, worker payments, requester refunds, and transaction-history access through 28 January 2027. ZooTasks should define an orderly shutdown path for open claims, pending approvals, worker payouts, unused advertiser funds, disputes, tax records, and access to history before any closure event.
+
+### Bangladesh legal and regulatory review
+
+This is a product risk checklist, not legal advice. Get Bangladesh-qualified counsel to classify the exact funding, wallet, payout, worker, and cross-border data flows before enabling them.
+
+- [Personal Data Protection Act, 2026 (Act No. 63 of 2026)](https://bdlaws.minlaw.gov.bd/act-1692.html) is the current statute in the official Bangladesh Laws database. Section 1(2) includes processing in Bangladesh and specified overseas processing connected to people in Bangladesh. Section 1(3) deems most of the Act effective from 6 November 2025, while section 23 and sections 31–35 are deferred until a government Gazette date after 18 months from promulgation. Sections 15–20 cover accountability, privacy, security, retention, records, and breach.
+- [Payment and Settlement Systems Act, 2024 (Act No. 9 of 2024)](https://bdlaws.minlaw.gov.bd/act-print-1496.html) took effect in stages, with most provisions from 31 December 2024. Section 4(2) requires a Bangladesh Bank licence for a person, institution, or company that operates a payment system or provides a payment service. Section 6 describes covered providers' operations and trust/settlement account handling; section 12 sets 12-year transaction-record retention for covered operators, participants, and providers; section 14 requires prior fee disclosure. Counsel must determine whether ZooTasks' proposed stored balance, reward funding, payout, or escrow-like flow makes it a covered payment service. Do not assume the answer.
+- [Bangladesh Bank's updated e-KYC Guidelines](https://www.bb.org.bd/mediaroom/circulars/brpd/mar112026brpd-108.pdf) were issued in March 2026 and come into force on 1 September 2026 for scheduled banks, finance companies, MFS providers, PSPs, PSOs, and other payment services. Confirm the obligations of any regulated partner and whether ZooTasks itself is in scope.
+- [Cyber Security Act 2026](https://dsa.portal.gov.bd/pages/static-pages/6922e12a933eb65569e2a9f5) is listed by the National Cyber Security Agency; the Bangladesh Government Press lists the 1 July 2026 Cyber Security (Amendment) Act No. 99 of 2026 in its [extraordinary Gazette](https://www.dpp.gov.bd/bgpress/index.php/document/get_extraordinary/62172). Keep incident response, access logging, and evidence handling aligned with current law and counsel advice.
+- [NBR Finance Act 2026](https://nbr.gov.bd/regulations/acts/finance-acts/eng/contents/ban/contents/e-services/vatcalculator/eng) and current VAT SROs, including 2026 amendments, need review for the platform's actual service classification, invoice, VAT, withholding, and tax treatment. Do not assume the proposed 15% pool is tax-exclusive or tax-free.
+- Also obtain advice on worker classification and applicable Bangladesh Labour Act obligations, consumer disclosures/refunds, company registration, income tax, VAT, cross-border payments, and any Bangladesh Bank approval needed for the chosen payment architecture.
+
+International design references: WCAG 2.2 AA for accessibility; OWASP ASVS for web application security; NIST AI RMF for AI governance; OWASP ACS and AISVS for runtime agent control and testable AI security; ISO/IEC 27001/27002 for information-security management. These are design and assurance references, not substitutes for Bangladesh law.
+
+### Owner, public, and member product design
+
+Public task card:
+- Show gross reward, platform fee, payment/payout fee where applicable, tax/withholding treatment where applicable, worker net estimate, estimated active minutes, observed net/hour range, eligibility, proof requirements, review SLA, payout ETA, available capacity, and verified funding status.
+- Do not label a task funded until the payment provider or approved safeguarding account confirms settled funds and the reward reserve is recorded.
+- Distinguish estimate from observed results. Display sample size, time window, and uncertainty for net/hour metrics.
+
+Member dashboard:
+- Keep claimed, submitted, under review, approved, payable, reserved, withdrawable, and paid amounts separate.
+- Show task status, submission timestamp, expected review time, reason for rejection, appeal path, payout method, fees, and expected settlement date.
+- Show net earnings per active hour using measured completion time; show P25/P50/P75 and time-to-first-approved-payment by task category where sample size is sufficient.
+- Do not promise income or treat an estimated hourly rate as guaranteed.
+
+Owner dashboard:
+- Read-only by default. Use ledger-derived totals and explicit reconciliation status.
+- Show confirmed funding, outstanding reservations, approved-but-unpaid rewards, paid rewards, unused campaign funds, platform-fee revenue, payment and payout processing cost, refunds, reversals, chargebacks, taxes/withholding, fraud loss, support cost, AI cost, infrastructure cost, and contribution margin.
+- Contribution margin is platform-fee revenue less directly attributable payment, refund, fraud, support, AI, and infrastructure costs. It is not net profit; general overhead, taxes, legal costs, and other expenses remain.
+- Show task quality, approval/rejection rates, rejection reversal, appeal outcomes, dispute rate, median/P95 review latency, payout failure, duplicate claims, fraud loss per paid reward, and worker net/hour. Always show the denominator and date range.
+- Suppress small cohorts and sensitive breakdowns to reduce re-identification risk.
+
+Financial proposal:
+- The existing 15% platform-fee pool remains an unvalidated proposal: 10% Owner allocation and 5% development/AI/operating allocation.
+- Do not call either share net profit. Validate the fee against actual processor costs, refunds, chargebacks, fraud, support, AI, hosting, tax, compliance, and legal costs before any public pricing promise.
+- Keep worker reward, buyer service fee, processor fee, tax, and platform revenue as separate ledger dimensions.
+
+Core invariants:
+- paid rewards + approved unpaid rewards + outstanding reward reservations must never exceed confirmed funded reward budget.
+- approved workers + reserved workers must never exceed max_workers.
+- Claim creates a reservation; approval converts reservation into an approved obligation; rejection, cancellation, expiry, or reversal releases the reservation exactly once.
+- Use database constraints, row locks, idempotency keys, and PostgreSQL concurrency tests. Never rely on a page counter or model-only validation for a financial invariant.
+- No AI agent may directly approve payouts, change reward budgets, alter balances, change privileged roles, or bypass the policy engine.
+
+Governance and security:
+- Separate Owner, Finance Approver, Finance Payer, Support, Security, Auditor, and read-only Developer roles.
+- Use passkeys/WebAuthn for Owner and finance access, step-up authentication for sensitive operations, and two different authorized people for payouts, refunds, budget changes, role changes, key rotation, deployment, and production migration.
+- Bind each approval to an exact target, amount, material parameters, expiry, and one-use nonce. Reject self-approval and replay.
+- Keep append-only, tamper-evident audit events with actor, role, action, target, reason, approval IDs, policy decision, and timestamp. Keep raw PII, bank details, proof images, tokens, and credentials out of audit payloads.
+- Keep identity and payout identifiers in a restricted encrypted store; expose masked values to ordinary support and approvers.
+- If the policy engine, approval service, or audit writer is unavailable, protected actions fail closed.
+
+AI policy:
+- Treat model output and retrieved web/repository text as untrusted input.
+- Use server-side tool allowlists, scoped credentials, rate and budget limits, sandboxed execution, data classification, and a runtime policy decision for every tool call.
+- Record model/version, policy version, tool name, action ID, decision, and redacted metadata. Do not log raw private prompts or personal records.
+- Test prompt injection, cross-tenant data access, memory poisoning, tool escalation, data exfiltration, replay, and policy-service outage. AI can recommend; a separately authorized human/system approves high-risk actions.
+
+Mobile, low-bandwidth, and accessibility:
+- Keep task pages server-rendered and lightweight; compress images, defer optional scripts, and avoid large client bundles.
+- Save drafts, use idempotent submissions, show upload progress, and allow safe retry after connection loss.
+- Make status, fee, and proof instructions readable on small screens and with assistive technology.
+- Target WCAG 2.2 AA and test on low-end Android devices and constrained networks.
+
+### Ranked product work and acceptance measures
+
+| Rank | Product work | Measurable acceptance |
+|---|---|---|
+| P0 | Main branch release protection | Main has required PR review and required SG, SR, and PostgreSQL Financial Verification checks; no merge with missing or failed exact-head checks. |
+| P0 | Select one migration lineage | Fresh database and disposable legacy database both migrate cleanly; claim history remains intact; no production migration in this phase. |
+| P0 | Task and promotion reservation invariants | Zero over-capacity claims, zero over-budget approvals, zero duplicate credits, and zero reservation leaks in PostgreSQL concurrency/replay tests. |
+| P1 | Funded-task proof and fee transparency | 100% of claimable tasks show funding state, gross, all known fees, worker net, time estimate, and payout terms before claim. |
+| P1 | Read-only Owner financial panel | Every total has a source, time range, and reconciliation state; unexplained ledger/profile variance is visible and never silently hidden. |
+| P1 | Member net earnings and time-to-earn | Report P25/P50/P75 net hourly and median time to first approved payment by category with sample counts; no guaranteed-income wording. |
+| P2 | Quality, fraud, and disputes | Report approval rate, rejection reversal, appeal outcomes, P50/P95 review delay, payout failure, and fraud loss per paid reward. |
+| P2 | RBAC, passkeys, and dual control | 100% of designated high-risk actions require step-up and two independent approvals; automated tests prove self-approval and replay are denied. |
+| P2 | Privacy and low-bandwidth UX | No raw PII or payment identifiers in ordinary audit/analytics; test small-screen, keyboard, screen-reader, and constrained-network flows. |
+| P3 | AI Guardian | Every tool call receives a server-side policy decision; policy outage denies protected calls; adversarial tests show zero unauthorized financial or privileged writes. |
+
+### Phased implementation
+
+1. Release integrity: protect main, choose one migration strategy, reconcile migration history, and run fresh/legacy database checks on the exact candidate SHA.
+2. Financial invariants: add reservation accounting, budget/slot constraints, replay protection, and PostgreSQL concurrency tests. Do not change live wallet/payout/reward behavior until the candidate is reviewed and tested in an isolated environment.
+3. Read-only product data: define ledger and funding read models, reconcile WorkerProfile cached balances, and expose only verified metrics in Owner/member dashboards.
+4. Public/member UX: show transparent fees, net reward, time-to-earn, funding state, review SLA, and appeal route; run low-bandwidth and accessibility tests.
+5. Governance and security: implement passkeys, step-up, dual control, RBAC, append-only audit, and privacy controls with fail-closed tests.
+6. AI and quality automation: add runtime tool authorization, AI risk measurements, human review, and AISVS/ASVS-based test coverage.
+7. Pilot: start with a small task category and measured budget; publish worker net earnings and dispute metrics only after the data is reconciled and the sample size is sufficient.
+
+### Work performed in this refresh
+
+- Updated this existing Draft PR #56 documentation file only.
+- No main-branch file was changed.
+- No wallet, payout, task reward, promotion budget, or production migration code was changed.
+- No issue was edited or created.
+- No Railway variables, .env files, CI logs, customer records, payout records, or raw artifacts were read.
+- No workflow was manually dispatched or rerun.
+- The new document commit will require its own exact-head checks; earlier PR #56 runs do not certify the new commit.
